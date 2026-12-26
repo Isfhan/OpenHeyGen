@@ -1,0 +1,25 @@
+{
+  "id": "my-talking-photo",
+  "name": "FILL_IN the model name",
+  "version": "0.1.0",
+  "contract": 1,
+  "stage": "talking-photo",
+  "gpu": true,
+  "run": {
+    "type": "command",
+    "command": "/FILL_IN/path/to/the/model/venv/bin/python",
+    "args": [
+      "/FILL_IN/path/to/the/model/inference.py",
+      "--FILL_IN-photo-option", "{photo}",
+      "--FILL_IN-audio-option", "{audio}",
+      "--FILL_IN-output-option", "{output}"
+    ]
+  },
+  "limits": { "minSeconds": 1, "maxSeconds": 30, "timeoutSec": 3600 },
+  "license": {
+    "code": "FILL_IN the licence of the code",
+    "weights": "FILL_IN the licence of the model files, which is often different",
+    "commercialUse": "unknown",
+    "verifiedFrom": "FILL_IN the page where you read those licences"
+  }
+}

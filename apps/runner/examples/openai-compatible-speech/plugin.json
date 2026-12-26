@@ -1,0 +1,23 @@
+{
+  "id": "local-speech-server",
+  "name": "Local speech server",
+  "version": "0.1.0",
+  "contract": 1,
+  "stage": "voice",
+  "gpu": true,
+  "run": {
+    "type": "http",
+    "url": "http://127.0.0.1:8880/v1/audio/speech",
+    "body": { "model": "FILL_IN the model name your server expects", "input": "{text}", "voice": "{voice}", "speed": "{speed}", "response_format": "wav" }
+  },
+  "voices": [
+    { "id": "FILL_IN a voice id your server knows", "name": "FILL_IN the name to show", "language": "en-US" }
+  ],
+  "limits": { "maxChars": 2000, "timeoutSec": 300 },
+  "license": {
+    "code": "FILL_IN the licence of the server you installed",
+    "weights": "FILL_IN the licence of the voice model",
+    "commercialUse": "unknown",
+    "verifiedFrom": "FILL_IN the page where you read those licences"
+  }
+}

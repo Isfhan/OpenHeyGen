@@ -1,0 +1,19 @@
+{
+  "id": "macos-say",
+  "name": "macOS voices",
+  "version": "0.1.0",
+  "contract": 1,
+  "stage": "voice",
+  "platforms": ["darwin"],
+  "gpu": false,
+  "run": { "type": "command", "command": "node", "args": ["{pluginDir}/speak.mjs", "{voice}", "{speed}", "{textFile}", "{output}"] },
+  "voices": { "type": "command", "command": "node", "args": ["{pluginDir}/voices.mjs"] },
+  "limits": { "maxChars": 5000, "timeoutSec": 300 },
+  "license": {
+    "code": "Apache-2.0 for this adapter. The say command is part of macOS under Apple's licence",
+    "weights": "Apple System Voices, covered by the macOS software licence",
+    "commercialUse": false,
+    "verifiedFrom": "https://www.apple.com/legal/sla/docs/macOSTahoe.pdf section 2F, read 2026-12-25",
+    "notice": "Apple allows its system voices for personal, non-commercial projects only, and not for public sharing."
+  }
+}

@@ -1,0 +1,131 @@
+import 'fake-indexeddb/auto';
+import type { Avatar, Project } from '@openheygen/contracts';
+import { hasConsent, openStore, sceneInputHash, type StudioStore } from '@openheygen/studio-core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { consentFrom, NO_CONSENT } from '../avatars/consent.tsx';
+import { fileName, relativeTime } from '../common/format.ts';
+import { draftProject, duplicateProject, isReady, projectAssetIds, removeUnusedAssets } from '../common/projects.ts';
+import { chunkSentences, parseScript, titleFrom } from '../common/script-text.ts';
+import { exportProject, importProject, parseProjectFile } from '../projects/project-file.ts';
+import { templates } from '../templates-data.ts';
+import { projectFromTemplate } from '../templates/build.ts';
+import { translatedCopy } from '../translate/copy.ts';
+
+let store: StudioStore; let n = 0;
+beforeEach(async () => { store = await openStore(`pages-${n++}`); });
+
+async function sample(from: StudioStore): Promise<{ project: Project; avatar: Avatar }> {
+  const photo = await from.addAsset({ kind: 'image', name: 'photo', blob: new Blob([new Uint8Array(100_000).map((_, i) => i % 251)], { type: 'image/png' }) });
+  const audio = await from.addAsset({ kind: 'audio', name: 'voice', blob: new Blob(['abc'], { type: 'audio/mpeg' }) });
+  const avatar: Avatar = { id: 'person', name: 'Sam', photoAssetId: photo.id, consent: { basis: 'self', attestedAt: 5 }, createdAt: 1 };
+  await from.avatars.put(avatar);
+  const project = draftProject({ title: 'Round trip', scripts: ['Hello there.'], avatarId: avatar.id, voice: { providerId: 'p', voiceId: 'v', name: 'V', speed: 1, volume: 1 } });
+  const scene = project.scenes[0]!;
+  scene.take = { inputHash: await sceneInputHash(scene, '480p', 'x'), segments: [{ audioAssetId: audio.id, videoAssetId: null, durationSec: 1 }], words: [{ text: 'Hello', start: 0, end: 0.5 }], durationSec: 1, createdAt: 2, talkingPhotoProviderId: 'x' };
+  await from.projects.put(project);
+  return { project, avatar };
+}
+const edit = async (change: (file: any) => void) => { const { project } = await sample(store); const file = JSON.parse(await (await exportProject(store, project)).text()); change(file); return JSON.stringify(file); };
+
+describe('project files', () => {
+  it('moves a project to another browser without its consent', async () => {
+    const { project, avatar } = await sample(store); const other = await openStore(`other-${n}`);
+    const { project: got, unconfirmed } = await importProject(other, await (await exportProject(store, project)).text());
+    expect(got.id).not.toBe(project.id);
+    expect(unconfirmed).toHaveLength(1);
+    const person = (await other.avatars.get(got.scenes[0]!.avatarId!))!;
+    expect(hasConsent(person)).toBe(false);
+    const [a, b] = [await store.assets.get(avatar.photoAssetId), await other.assets.get(person.photoAssetId)];
+    expect(new Uint8Array(await b!.blob.arrayBuffer())).toEqual(new Uint8Array(await a!.blob.arrayBuffer()));
+    expect(await isReady(got)).toBe(true);
+    for (const id of projectAssetIds(got)) expect(await other.assets.get(id)).toBeDefined();
+  });
+  it('never exports the consent record, including audio consent', async () => {
+    const text = await edit((f) => { f.project.aiLabel = false; });
+    expect(text).not.toContain('attestedAt');
+    expect(parseProjectFile(text).project.aiLabel).toBe(false);
+    const { project } = await sample(store);
+    const rec = await store.addAsset({ kind: 'audio', name: 'rec', blob: new Blob(['abc'], { type: 'audio/wav' }) });
+    project.scenes[0]!.audioAssetId = rec.id;
+    project.scenes[0]!.audioConsent = { basis: 'self', attestedAt: 99 };
+    const exported = await (await exportProject(store, project)).text();
+    expect(exported).not.toContain('attestedAt');
+    const other = await openStore(`other-audio-${n}`);
+    const { project: imported } = await importProject(other, exported);
+    expect(imported.scenes[0]!.audioConsent?.attestedAt).toBe(0);
+  });
+  it('keeps a confirmed avatar when its photo is identical, and never replaces it otherwise', async () => {
+    const text = await edit(() => undefined);
+    expect((await importProject(store, text)).unconfirmed).toHaveLength(0);
+    const file = JSON.parse(text); const before = (await store.avatars.get('person'))!;
+    file.assets.find((a: { kind: string }) => a.kind === 'image').data = btoa('another face');
+    const { project, unconfirmed } = await importProject(store, JSON.stringify(file));
+    expect(unconfirmed).toHaveLength(1);
+    expect(project.scenes[0]!.avatarId).not.toBe('person');
+    expect(await store.avatars.get('person')).toEqual(before);
+    expect((await store.assets.get(before.photoAssetId))!.blob.size).toBe(100_000);
+  });
+  it('rejects damaged or hostile files and stores nothing', async () => {
+    const cases: Array<(f: any) => void> = [
+      (f) => { f.project.scenes[0].layout.x = 'left'; }, (f) => { f.project.scenes[0].background = { kind: 'video' }; }, (f) => { f.project.aspect = '4:3'; }, (f) => { f.project.scenes = []; },
+      (f) => { f.assets[0].type = 'image/svg+xml'; }, (f) => { f.assets.pop(); f.assets.pop(); }, (f) => { f.assets[0].data = '***'; }, (f) => { f.project.schemaVersion = 0; }, (f) => { f.format = 'other'; },
+      (f) => { f.version = 99; }, (f) => { f.project.scenes[0].avatarId = 'nobody'; }, (f) => { f.assets.push(f.assets[0]); },
+    ];
+    for (const [i, change] of cases.entries()) {
+      const text = await edit(change); const target = await openStore(`bad-${n}-${i}`);
+      await expect(importProject(target, text), `case ${i}`).rejects.toThrow(/project file|damaged|newer version/);
+      expect([...await target.assets.list(), ...await target.avatars.list(), ...await target.projects.list()]).toEqual([]);
+    }
+    expect(() => parseProjectFile('not json')).toThrow(/not a project file/);
+  });
+  it('drops unknown fields', async () => { const parsed = parseProjectFile(await edit((f) => { f.project.extra = 1; f.project.scenes[0].extra = 1; })); expect(JSON.stringify(parsed.project)).not.toContain('extra'); });
+  it('exports a project whose avatar was deleted', async () => {
+    const { project, avatar } = await sample(store); await store.avatars.remove(avatar.id);
+    const { project: got } = await importProject(store, await (await exportProject(store, project)).text());
+    expect(got.scenes[0]!.avatarId).toBeNull();
+  });
+});
+
+describe('projects', () => {
+  it('removes only assets nothing else uses', async () => {
+    const { project } = await sample(store); const copy = duplicateProject(project); await store.projects.put(copy); const ids = projectAssetIds(project);
+    await store.projects.remove(project.id); await removeUnusedAssets(store, ids);
+    expect(await store.assets.get(ids[0]!)).toBeDefined();
+    await store.projects.remove(copy.id); await removeUnusedAssets(store, ids);
+    expect(await store.assets.get(ids[0]!)).toBeUndefined();
+    expect(await store.assets.list()).toHaveLength(1);
+  });
+  it('is ready only while takes match', async () => { const { project } = await sample(store); expect(await isReady(project)).toBe(true); project.scenes[0]!.script = 'Changed.'; expect(await isReady(project)).toBe(false); });
+  it('clears takes and recordings in a translated copy', async () => {
+    const { project } = await sample(store); const s = project.scenes[0]!; s.audioAssetId = 'recording';
+    const copy = translatedCopy(project, 'French', { [s.id]: 'Bonjour.' }, null);
+    expect(copy.id).not.toBe(project.id);
+    expect(copy.scenes[0]).toMatchObject({ script: 'Bonjour.', take: null, audioAssetId: null, avatarId: 'person', voice: { voiceId: 'v' } });
+    expect(s.take).not.toBeNull();
+  });
+});
+
+describe('templates', () => {
+  it('has at least six, each inside the frame and clear of the captions', () => {
+    expect(templates.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(templates.map((t) => t.id)).size).toBe(templates.length);
+    for (const t of templates) for (const e of projectFromTemplate(t).scenes.flatMap((s) => s.elements)) {
+      expect(e.from).toBeLessThan(e.to);
+      if (e.type === 'text') { expect(e.x + e.w, `${t.id} ${e.text}`).toBeLessThanOrEqual(1); expect(e.y + e.h, `${t.id} ${e.text}`).toBeLessThanOrEqual(0.77); }
+    }
+  });
+});
+
+describe('scripts', () => {
+  it('starts a scene at each blank line', () => expect(parseScript('One\nstill one.\r\n\r\n\r\nTwo.')).toEqual(['One still one.', 'Two.']));
+  it('reads subtitles without times, numbers or tags', () => expect(parseScript('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n<i>Hello</i>\nthere.\n\n2\n00:00:03.000 --> 00:00:04.000\nBye.', 'a.vtt')).toEqual(['Hello there. Bye.']));
+  it('leaves out Markdown headings', () => expect(parseScript('# Title\nIntro **bold**.\n\n---\n\n- Point', 'a.md')).toEqual(['Intro bold.', 'Point']));
+  it('splits long text between sentences', () => expect(chunkSentences('One two three. Four five six. Seven.', 6)).toEqual(['One two three. Four five six.', 'Seven.']));
+  it('makes a title', () => { expect(titleFrom('  Hello there, everyone.\nMore')).toBe('Hello there, everyone'); expect(titleFrom('')).toBe('Untitled video'); });
+});
+
+it('needs a choice and a tick for consent', () => {
+  expect(consentFrom(NO_CONSENT)).toBeNull(); expect(consentFrom({ basis: 'self', ticked: false, note: '' })).toBeNull();
+  expect(consentFrom({ basis: 'self', ticked: true, note: '' })).toMatchObject({ basis: 'self' });
+});
+it('formats names and times', () => { expect(fileName('My / video: 1', 'mp4')).toBe('My-video-1.mp4'); expect(relativeTime(0, 7_200_000)).toBe('2 hours ago'); });

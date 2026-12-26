@@ -1,0 +1,56 @@
+.sh-app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100dvh; }
+.sh-app.sh-collapsed { grid-template-columns: 68px minmax(0, 1fr); }
+.sh-main { min-width: 0; outline: none; }
+.sh-skip { position: fixed; left: 12px; top: -60px; z-index: 50; } .sh-skip:focus { top: 12px; }
+.sh-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .sh-between { justify-content: space-between; }
+
+.sh-side { position: sticky; top: 0; height: 100dvh; background: var(--surface); border-right: 1px solid var(--line); }
+.sh-side-in { height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px 12px; overflow-y: auto; }
+.sh-brand { display: flex; align-items: center; justify-content: space-between; min-height: 36px; gap: 6px; }
+.sh-brand-link { display: inline-flex; align-items: center; gap: 9px; font: 750 17px/1 var(--font-display); letter-spacing: -.03em; color: var(--ink); text-decoration: none; padding: 4px 6px; border-radius: var(--r-s); }
+.sh-brand-mark { display: inline-grid; place-items: center; padding: 2px; border-radius: var(--r-s); }
+.sh-create { min-height: 40px; flex: none; border-radius: 10px; box-shadow: var(--shadow-1); }
+.sh-side-in ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sh-heading { font: 600 11.5px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); padding: 16px 10px 8px; }
+.sh-link { display: flex; align-items: center; gap: 11px; min-height: 38px; padding: 0 11px; border-radius: 10px; color: var(--ink-2); font-weight: 550; font-size: 13.5px; text-decoration: none; transition: background .12s, color .12s; }
+.sh-link:hover { background: var(--surface-3); color: var(--ink); }
+.sh-link[aria-current] { background: var(--accent-soft); color: var(--ink); font-weight: 650; }
+.sh-link[aria-current] svg { color: var(--accent); }
+.sh-link svg { flex: none; }
+.sh-foot { margin-top: auto; display: grid; gap: 10px; padding-top: 8px; } .sh-foot .segmented { display: flex; } .sh-foot .segmented button { flex: 1; display: grid; place-items: center; }
+.sh-sources { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--ink); text-decoration: none; font-size: 12.5px; transition: border-color .14s; }
+.sh-sources:hover, .sh-sources[aria-current] { border-color: var(--accent-line); }
+.sh-source { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--ink-2); }
+.sh-source i { display: grid; } .sh-source b { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.sh-ok { color: var(--ok); } .sh-todo, .sh-source b.sh-warn { color: var(--warn); }
+
+.sh-collapsed .sh-side-in { align-items: center; padding: 14px 8px; }
+.sh-collapsed .sh-brand { flex-direction: column; gap: 8px; }
+.sh-collapsed .sh-side :is(.sh-link, .sh-create) span, .sh-collapsed .sh-side .sh-heading, .sh-collapsed .sh-sources :is(strong, b, .sh-source > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; }
+.sh-collapsed .sh-side nav ul + .sh-heading + ul { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sh-collapsed .sh-side .sh-create { width: 42px; padding: 0; } .sh-collapsed .sh-side .sh-link { width: 42px; justify-content: center; padding: 0; }
+.sh-collapsed .sh-sources { padding: 10px; } .sh-collapsed .sh-foot { justify-items: center; }
+
+.sh-top { display: none; }
+.sh-drawer, .sh-flyout { border: 0; padding: 0; color: var(--ink); background: var(--surface); box-shadow: var(--shadow-2); }
+.sh-drawer { margin: 0; width: min(290px, 86vw); height: 100dvh; max-height: none; } .sh-drawer::backdrop { background: rgb(11 13 20 / .5); }
+
+.sh-flyout { margin: 0; inset: 58px auto auto 244px; width: min(660px, calc(100vw - 264px)); max-height: calc(100dvh - 74px); border-radius: var(--r-l); border: 1px solid var(--line); } .sh-flyout::backdrop { background: transparent; }
+.sh-collapsed .sh-flyout { left: 76px; }
+.sh-flyout-in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.sh-col { display: grid; align-content: start; gap: 4px; padding: 12px; } .sh-col + .sh-col { border-left: 1px solid var(--line); background: var(--surface-2); }
+.sh-tab, .sh-item { display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 11px 12px; border: 0; border-radius: 12px; background: none; text-align: left; }
+.sh-tab:hover, button.sh-item:hover { background: var(--surface-3); } .sh-tab[aria-pressed='true'] { background: var(--accent-soft); }
+.sh-tab svg, .sh-item > svg { flex: none; margin-top: 1px; color: var(--accent); }
+.sh-tab b, .sh-item b { display: block; font-weight: 650; } .sh-tab small, .sh-item small { display: block; font-size: 12.5px; color: var(--ink-2); }
+.sh-shapes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; } .sh-shapes .btn { padding: 0 11px; min-height: 32px; font-size: 13px; }
+.sh-note { padding: 4px 12px 10px; }
+.sh-file { justify-self: start; } .sh-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 799px) {
+  .sh-app, .sh-app.sh-collapsed { display: block; }
+  .sh-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .sh-top-create { margin-left: auto; background: var(--primary); color: var(--primary-ink); } .sh-top-create:hover:not(:disabled) { background: var(--primary-hover); }
+  .sh-flyout, .sh-collapsed .sh-flyout { inset: 60px 12px auto 12px; width: auto; }
+}
+@media (max-width: 560px) { .sh-flyout-in { grid-template-columns: minmax(0, 1fr); } .sh-col + .sh-col { border-left: 0; border-top: 1px solid var(--line); } }
