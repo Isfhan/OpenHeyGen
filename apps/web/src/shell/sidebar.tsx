@@ -16,8 +16,8 @@ export function Sidebar({ page, collapsed, inDrawer, onCreate, onToggle, onNavig
   const toggleLabel = inDrawer ? 'Close menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   return <div className="sh-side-in">
     <div className="sh-brand">
-      {collapsed ? <a href="#/home" aria-label={BRAND.name} title={BRAND.name} className="sh-brand-mark" onClick={onNavigate}><BrandMark size={26} /></a>
-        : <a href="#/home" className="sh-brand-link" onClick={onNavigate}><BrandMark size={26} /><span>{BRAND.name}</span></a>}
+      {collapsed ? <a href="#/" aria-label={BRAND.name} title={BRAND.name} className="sh-brand-mark" onClick={onNavigate}><BrandMark size={26} /></a>
+        : <a href="#/" className="sh-brand-link" onClick={onNavigate}><BrandMark size={26} /><span>{BRAND.name}</span></a>}
       <IconButton label={toggleLabel} onClick={onToggle}>{inDrawer ? <X size={18} /> : collapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}</IconButton>
     </div>
     <button type="button" className="btn btn-primary btn-block sh-create" aria-haspopup="dialog" aria-label="Create" title={collapsed ? 'Create' : undefined} onClick={onCreate}><Plus size={18} aria-hidden="true" /><span>Create</span></button>

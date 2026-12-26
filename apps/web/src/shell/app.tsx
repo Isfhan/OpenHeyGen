@@ -1,6 +1,6 @@
 import { EmptyState } from '@openheygen/ui-theme';
 import { MapPinOff } from 'lucide-react';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { features, Studio } from '../features.ts';
 import { Loading } from '../pages/common/ui.tsx';
 import { useRoute } from '../router.ts';
@@ -11,6 +11,7 @@ import { ImportScript } from './import-script.tsx';
 import { Drawer, Sidebar, TopBar } from './sidebar.tsx';
 import './shell.css';
 
+const Landing = lazy(() => import('../pages/landing.tsx'));
 const COLLAPSED = 'ov.sidebar';
 const NARROW = '(max-width: 799px)';
 function useNarrow(): boolean {
@@ -23,9 +24,11 @@ export function App() {
   const { theme } = useApp().settings;
   const route = useRoute();
   useEffect(() => {
+    if (route.page === 'landing') { document.documentElement.dataset.theme = 'light'; return; }
     if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
-  }, [theme]);
-  if (route.page === 'studio' && route.id) return <ErrorBoundary key={route.id}><Suspense fallback={<Loading label="Opening the studio" />}><Studio /></Suspense></ErrorBoundary>;
+  }, [theme, route.page]);
+  if (route.page === 'landing') return <ErrorBoundary key="landing"><Suspense fallback={<Loading label="Loading" />}><Landing /></Suspense></ErrorBoundary>;
+  if (route.page === 'studio' && route.id) return <ErrorBoundary key={route.id}><Suspense fallback={<Loading label="Opening AI Studio" />}><Studio /></Suspense></ErrorBoundary>;
   return <Layout page={route.page} />;
 }
 

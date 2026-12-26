@@ -7,7 +7,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
 }
 const SETTINGS = 'ov.settings'; const KEYS = 'ov.keys.';
-const defaults: Settings = { sources: { 'talking-photo': 'still-photo' }, resolution: '720p', theme: 'system' };
+const defaults: Settings = { sources: { 'talking-photo': 'still-photo' }, resolution: '720p', theme: 'light' };
 
 export function loadSettings(): Settings {
   try { const s = JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>; return { ...defaults, ...s, sources: { ...defaults.sources, ...s.sources } }; } catch { return defaults; }
