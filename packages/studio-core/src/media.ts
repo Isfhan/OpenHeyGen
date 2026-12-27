@@ -37,6 +37,9 @@ export async function probeMedia(kind: 'image' | 'audio' | 'video', blob: Blob):
   } finally { el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); }
 }
 
+/** The playbackRate that keeps a video with the voice. Small drift is corrected by speed, around the preview speed `rate`. */
+export const followRate = (drift: number, rate = 1): number => rate * (Math.abs(drift) > 0.04 ? Math.max(0.85, Math.min(1.15, 1 - drift)) : 1);
+
 /** A muted, silent-by-design video whose frames are painted on the canvas. The voice is always a separate track. */
 export class FrameVideo {
   readonly el = document.createElement('video');
@@ -60,13 +63,13 @@ export class FrameVideo {
     if (Math.abs(el.currentTime - target) > 0.02) { el.currentTime = target; if (el.seeking) await waitFor(el, 'seeked', 'error', 5000); }
     return !this.failed;
   }
-  /** Keeps the picture with the voice. Small drift is corrected by speed, large drift by a jump. */
-  follow(sec: number): void {
+  /** Keeps the picture with the voice. Small drift is corrected by speed, large drift by a jump. `rate` is the preview speed. */
+  follow(sec: number, rate = 1): void {
     const { el } = this;
     if (this.failed || !this.ready || sec >= el.duration) return;
     const drift = el.currentTime - sec;
     if (Math.abs(drift) > 0.3) el.currentTime = sec;
-    else el.playbackRate = Math.abs(drift) > 0.04 ? Math.max(0.85, Math.min(1.15, 1 - drift)) : 1;
+    else el.playbackRate = followRate(drift, rate);
     if (el.paused && !el.ended) el.play().catch(() => undefined);
   }
   destroy(): void {

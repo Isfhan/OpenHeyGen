@@ -36,7 +36,12 @@ export interface GenerateOptions {
 }
 export interface RenderOptions { store: StudioStore; project: Project; signal: AbortSignal; onProgress?: (fraction: number) => void }
 export interface RenderResult { blob: Blob; mimeType: string; durationSec: number }
-export interface PreviewHandle { play(): Promise<void>; pause(): void; seek(sec: number): Promise<void>; destroy(): void; readonly durationSec: number }
+export interface PreviewHandle {
+  play(): Promise<void>; pause(): void; seek(sec: number): Promise<void>;
+  /** Plays slower or faster, from 0.5 to 2 in the editor. Moves the clock, the sound and the scene videos together. */
+  setRate(rate: number): Promise<void>;
+  destroy(): void; readonly durationSec: number;
+}
 
 /** index.ts must export values matching this interface. */
 export interface StudioCore {
