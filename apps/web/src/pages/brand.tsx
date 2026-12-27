@@ -9,7 +9,7 @@ import { NewSystem } from './brand/new-system.tsx';
 import { System } from './brand/system.tsx';
 import { CardMenu } from './common/card-menu.tsx';
 import { plural } from './common/format.ts';
-import { removeUnusedAssets } from './common/projects.ts';
+import { kitAssetIds, removeUnusedAssets } from './common/projects.ts';
 import { Loading, Page } from './common/ui.tsx';
 import { useUndo } from './common/undo.tsx';
 import { useTask } from './common/use-task.ts';
@@ -23,7 +23,7 @@ function List() {
   const { store } = useApp(); const kits = useCollection('brandKits'); const undo = useUndo(); const task = useTask();
   const remove = (k: BrandKit) => task.run(async () => {
     await store.brandKits.remove(k.id);
-    undo.offer({ label: `Deleted "${k.name}"`, key: k.id, undo: () => store.brandKits.put(k), finish: () => removeUnusedAssets(store, k.logoAssetId ? [k.logoAssetId] : []) });
+    undo.offer({ label: `Deleted "${k.name}"`, key: k.id, undo: () => store.brandKits.put(k), finish: () => removeUnusedAssets(store, kitAssetIds(k)) });
   });
   return <Page title="Brand systems" className="pg-lib">
     {task.error ? <Notice tone="danger">{task.error}</Notice> : null}

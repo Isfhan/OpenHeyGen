@@ -84,6 +84,36 @@ test('undoing a removed colour keeps what was changed after it', async () => {
   await press('Undo'); await until('all colours', async () => (await kit()).colors.length === 3); expect(await kit()).toMatchObject({ name: 'After', colors: ['#111111', '#222222', '#333333'] });
 });
 
+test('brand fonts are uploaded, shared between roles, refused when not a font, and their file goes when nothing uses it', async () => {
+  // A font file here is any file that starts with FONT. The real check loads it with the browser's FontFace.
+  vi.stubGlobal('FontFace', class { constructor(_family: string, private readonly source: ArrayBuffer) {} async load() { if (!new TextDecoder().decode(this.source).startsWith('FONT')) throw new Error('bad'); return this; } });
+  try {
+    await store.brandKits.put({ id: 'kit', name: 'Kit', colors: ['#111111'], logoAssetId: null, createdAt: 1 });
+    const kit = async () => (await store.brandKits.get('kit'))!; const fonts = async () => (await store.assets.list()).filter((a) => a.kind === 'font');
+    const upload = async (name: string, text: string) => {
+      const input = await until('the font file picker', () => document.querySelector<HTMLInputElement>('.pg-menu input[type=file]'));
+      Object.defineProperty(input, 'files', { value: [new File([text], name, { type: 'font/woff2' })], configurable: true });
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+    await open('brand/kit');
+    await press('Font for title text, Figtree'); await upload('Display.woff2', 'FONT display');
+    const title = await until('the title font', async () => (await kit()).fonts?.title); expect(title.name).toBe('Display');
+    expect((await fonts()).map((a) => [a.id, a.name])).toEqual([[title.assetId, 'Display']]);
+    await named('button', 'Font for title text, Display');
+
+    await press('Font for body text, Figtree'); await press('Display');
+    await until('the same file for body text', async () => (await kit()).fonts?.body?.assetId === title.assetId); expect(await fonts()).toHaveLength(1);
+
+    await press('Font for label text, Figtree'); await upload('page.woff2', '<html>');
+    await until('the reason', () => document.body.textContent?.includes('not a font the browser can read')); expect((await kit()).fonts?.label).toBeUndefined(); expect(await fonts()).toHaveLength(1);
+
+    await press('Font for title text, Display'); await press('Figtree');
+    await until('the title back to Figtree', async () => !(await kit()).fonts?.title); expect(await fonts()).toHaveLength(1);
+    await press('Font for body text, Display'); await press('Figtree');
+    await until('the file gone', async () => (await fonts()).length === 0); expect((await kit()).fonts).toEqual({});
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test('the focus stays in the list when a project goes away', async () => {
   await add('One'); await open('projects'); (await named('button', 'New folder')).focus(); await press('New folder'); await press('Cancel'); await focused('New folder');
   const more = await named('button', 'More for One'); more.focus(); await click(more); await press('Move to trash'); await focused('Undo');

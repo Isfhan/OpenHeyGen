@@ -1,8 +1,8 @@
 /** One JSON file that holds a project, its media and its avatars. Everything read from a file is checked before use. */
 import {
-  PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
+  FONT_ROLES, PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type BrandFonts, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
 } from '@openheygen/contracts';
-import { sceneInputHash, seenBySource, type StudioStore } from '@openheygen/studio-core';
+import { brandedProject, sceneInputHash, seenBySource, type StudioStore } from '@openheygen/studio-core';
 import { projectAssetIds, takeInputs } from '../common/projects.ts';
 
 const FORMAT = 'talking-video-project'; const VERSION = 1;
@@ -21,15 +21,18 @@ async function toBase64(blob: Blob): Promise<string[]> {
   return parts;
 }
 /** A project can outlive a picture or avatar it used. Leave those out so the file opens cleanly. Its folder and the trash belong to this browser. */
-function withoutMissing({ folderId: _folder, trashedAt: _trashed, ...p }: Project, has: (id: string) => boolean, avatarIds: Set<string>): Project {
-  return { ...p, brandKitId: null, music: p.music && has(p.music.assetId) ? p.music : null, scenes: p.scenes.map((s) => ({
+function withoutMissing({ folderId: _folder, trashedAt: _trashed, fonts, ...p }: Project, has: (id: string) => boolean, avatarIds: Set<string>): Project {
+  const kept = mapFonts(fonts, (f) => (has(f.assetId) ? f : null));
+  return { ...p, ...(kept ? { fonts: kept } : {}), brandKitId: null, music: p.music && has(p.music.assetId) ? p.music : null, scenes: p.scenes.map((s) => ({
     ...s, avatarId: s.avatarId && avatarIds.has(s.avatarId) ? s.avatarId : null, audioAssetId: s.audioAssetId && has(s.audioAssetId) ? s.audioAssetId : null,
     background: s.background.kind === 'image' && !has(s.background.assetId) ? { kind: 'color', color: '#ffffff' } : s.background,
     elements: s.elements.filter((e) => e.type !== 'image' || has(e.assetId)),
     take: s.take?.segments.every((t) => has(t.audioAssetId) && (!t.videoAssetId || has(t.videoAssetId))) ? s.take : null,
   })) };
 }
-export async function exportProject(store: StudioStore, project: Project): Promise<Blob> {
+export async function exportProject(store: StudioStore, given: Project): Promise<Blob> {
+  // The brand system stays in this browser, so its fonts go into the file with the project.
+  const project = await brandedProject(given, store);
   const ids = new Set(project.scenes.map((s) => s.avatarId));
   const candidates = (await store.avatars.list()).filter((a) => ids.has(a.id));
   const found = new Map<string, Asset>();
@@ -105,21 +108,33 @@ function readScene(v: unknown, at: string): Scene {
     elements: list(s.elements, `${at} element`, 1000, readElement), take: maybe(s.take, (x) => readTake(x, `${at} take`)),
   };
 }
+/** Changes or drops each font. Gives undefined when none is left, so the project has no fonts field at all. */
+function mapFonts(fonts: BrandFonts | undefined, change: (f: { assetId: string; name: string }) => { assetId: string; name: string } | null): BrandFonts | undefined {
+  const out: BrandFonts = {};
+  for (const r of FONT_ROLES) { const f = fonts?.[r] && change(fonts[r]); if (f) out[r] = f; }
+  return Object.keys(out).length ? out : undefined;
+}
+function readFonts(v: unknown): BrandFonts | undefined {
+  const f = obj(v, 'fonts');
+  return mapFonts(Object.fromEntries(FONT_ROLES.filter((r) => f[r] !== undefined).map((r) => { const c = obj(f[r], 'fonts'); return [r, { assetId: id(c.assetId, 'fonts'), name: str(c.name, 'fonts') }]; })), (x) => x);
+}
 function readProject(v: unknown): Project {
   const p = obj(v, 'project'); const c = obj(p.captions, 'captions');
   if (typeof p.schemaVersion === 'number' && p.schemaVersion > PROJECT_SCHEMA_VERSION) throw new Error('This file was made by a newer version of the app. Reload the page to update, then try again.');
-  const scenes = list(p.scenes, 'scene', 1000, readScene);
+  const scenes = list(p.scenes, 'scene', 1000, readScene); const fonts = p.fonts === undefined ? undefined : readFonts(p.fonts);
   if (!scenes.length || new Set(scenes.map((s) => s.id)).size !== scenes.length) throw damaged('scenes');
   return {
     schemaVersion: oneOf(p.schemaVersion, 'project version', [PROJECT_SCHEMA_VERSION] as const), id: id(p.id, 'project'), title: str(p.title, 'title', 1000), aspect: oneOf(p.aspect, 'video shape', ['16:9', '9:16', '1:1'] as const),
     scenes, captions: { enabled: bool(c.enabled, 'captions'), styleId: str(c.styleId, 'captions'), y: num(c.y, 'captions', 0, 1) },
     music: maybe(p.music, (x) => { const m = obj(x, 'music'); return { assetId: id(m.assetId, 'music'), name: str(m.name, 'music'), volume: num(m.volume, 'music', 0, 5) }; }),
-    ...(p.aiLabel === undefined ? {} : { aiLabel: bool(p.aiLabel, 'project') }), ...(p.notes === undefined ? {} : { notes: readNotes(p.notes, new Set(scenes.map((s) => s.id))) }),
+    ...(p.aiLabel === undefined ? {} : { aiLabel: bool(p.aiLabel, 'project') }), ...(fonts ? { fonts } : {}), ...(p.notes === undefined ? {} : { notes: readNotes(p.notes, new Set(scenes.map((s) => s.id))) }),
     brandKitId: null, createdAt: num(p.createdAt, 'project', 0, 1e14), updatedAt: num(p.updatedAt, 'project', 0, 1e14),
   };
 }
 /** No SVG: it can carry scripts and links. An empty type is allowed because some audio sources do not state one. */
-const TYPES: Record<AssetKind, RegExp> = { image: /^image\/(png|jpeg|webp|gif|avif|bmp)$/, audio: /^(audio\/[\w.+-]+(;[\w\s=.,"+-]+)?)?$/, video: /^(video\/[\w.+-]+(;[\w\s=.,"+-]+)?)?$/ };
+const TYPES: Record<AssetKind, RegExp> = { image: /^image\/(png|jpeg|webp|gif|avif|bmp)$/, audio: /^(audio\/[\w.+-]+(;[\w\s=.,"+-]+)?)?$/, video: /^(video\/[\w.+-]+(;[\w\s=.,"+-]+)?)?$/,
+  // Browsers name font files in many ways, or not at all. Whether it is a font is found out when it is loaded.
+  font: /^(font\/(woff2?|ttf|otf|sfnt|collection)|application\/(font-woff2?|font-sfnt|x-font-(ttf|otf|woff)|vnd\.ms-opentype|octet-stream))?$/ };
 export function parseProjectFile(text: string): ProjectFile {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new Error('This is not a project file. Choose a .json file exported from the Projects page.'); }
@@ -129,7 +144,7 @@ export function parseProjectFile(text: string): ProjectFile {
   oneOf(root.version, 'file version', [VERSION]);
   const project = readProject(root.project);
   const assets = list(root.assets, 'media', 20_000, (x, at): FileAsset => {
-    const a = obj(x, at); const kind = oneOf(a.kind, at, ['image', 'audio', 'video'] as const); const type = str(a.type, at, 200);
+    const a = obj(x, at); const kind = oneOf(a.kind, at, ['image', 'audio', 'video', 'font'] as const); const type = str(a.type, at, 200);
     if (!TYPES[kind].test(type)) throw damaged(at);
     return { id: id(a.id, at), kind, name: str(a.name, at, 1000), type, data: str(a.data, at, MAX_FILE_BYTES) };
   });
@@ -138,6 +153,7 @@ export function parseProjectFile(text: string): ProjectFile {
   if (kinds.size !== assets.length || people.size !== avatars.length) throw damaged('repeated item');
   const need = (assetId: string | null | undefined, kind: AssetKind, at: string) => { if (assetId && kinds.get(assetId) !== kind) throw damaged(`${at} is missing`); };
   need(project.music?.assetId, 'audio', 'music');
+  FONT_ROLES.forEach((r) => need(project.fonts?.[r]?.assetId, 'font', 'font'));
   avatars.forEach((a) => need(a.photoAssetId, 'image', 'avatar photo'));
   project.scenes.forEach((s, i) => {
     const at = `scene ${i + 1} media`;
@@ -195,7 +211,9 @@ export async function importProject(store: StudioStore, text: string): Promise<{
       elements: s.elements.map((e) => (e.type === 'image' ? { ...e, assetId: asset(e.assetId) } : e)),
       take: s.take && { ...s.take, segments: s.take.segments.map((t) => ({ ...t, audioAssetId: asset(t.audioAssetId), videoAssetId: t.videoAssetId && asset(t.videoAssetId) })) },
     })));
-    const project: Project = { ...file.project, id: crypto.randomUUID(), scenes, music: file.project.music && { ...file.project.music, assetId: asset(file.project.music.assetId) }, updatedAt: Date.now() };
+    const fonts = mapFonts(file.project.fonts, (f) => ({ ...f, assetId: asset(f.assetId) }));
+    const { fonts: _given, ...rest } = file.project;
+    const project: Project = { ...rest, ...(fonts ? { fonts } : {}), id: crypto.randomUUID(), scenes, music: file.project.music && { ...file.project.music, assetId: asset(file.project.music.assetId) }, updatedAt: Date.now() };
     for (const a of people) await store.avatars.put(a);
     await store.projects.put(project);
     return { project, unconfirmed: people };

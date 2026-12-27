@@ -103,7 +103,7 @@ flowchart TD
 | **Product** | | | |
 | `projects` | Scenes, script, undo, saving | Project document | works |
 | `people` | A person's consent, looks and voices, kept together | Those records | in progress: photos and recordings have consent, but are stored separately |
-| `templates`, `brand` | Reusable layouts; colours and logos | Their own | works |
+| `templates`, `brand` | Reusable layouts; colours, logos and fonts | Their own | works |
 | `video` | Turn a project into scenes, then a file | Finished takes | works |
 | `translation` | Turn a video into another language | Segments, corrections | in progress: translates scripts, not finished videos |
 | `live` | Run a live avatar | Sessions | plan |

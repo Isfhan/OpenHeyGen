@@ -1,7 +1,7 @@
 /** The studio: opens one project and lays out the script, canvas, tools and scenes around it. */
 import type { Scene } from '@openheygen/contracts';
 import { BRAND, Button, EmptyState, Notice } from '@openheygen/ui-theme';
-import { buildTimeline } from '@openheygen/studio-core';
+import { buildTimeline, withBrandFonts } from '@openheygen/studio-core';
 import { ArrowLeft, FileQuestion, Trash2, TriangleAlert, X } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Loading } from '../pages/common/ui.tsx';
@@ -54,7 +54,11 @@ function Workspace({ state }: { state: EditorState }) {
   const snap = useSyncExternalStore(state.subscribe, state.getSnapshot); const { project } = snap;
   const avatarList = useCollection('avatars'); const avatars = useMemo(() => avatarList ?? [], [avatarList]); const assets = useCollection('assets'); const kits = useCollection('brandKits');
   const [{ tool, page }, setPanel] = useState<{ tool: ToolId | null; page: string | null }>({ tool: null, page: null }); const [head, setHead] = useState<ReactNode>(null); const [view, setView] = useState<View>('script'); const [generating, setGenerating] = useState(false);
-  const live = useLiveProject(project); const images = useFrameImages(store, live, avatars);
+  const kit = kits?.find((k) => k.id === project.brandKitId);
+  // The brand system's fonts are drawn but not saved in the project, so changing them on the brand page shows here at once.
+  // Only a change of fonts makes a new project: a new one stops the preview, and a new colour in the system must not do that.
+  const fontsKey = JSON.stringify([kit?.id, kit?.fonts]);
+  const current = useLiveProject(project); const live = useMemo(() => withBrandFonts(current, kit), [current, fontsKey]); const images = useFrameImages(store, live, avatars);
   const timeline = useMemo(() => buildTimeline(live), [live]);
   const player = useRef<Player>(null);
   player.current ??= new Player(store, live, snap.sceneId, (id) => state.select(id), (e) => toast(messageOf(e)));
@@ -69,7 +73,7 @@ function Workspace({ state }: { state: EditorState }) {
   const editor: Editor = {
     state, snap, player: p, project, live, timeline, scene, sceneIndex, avatars, assets, images, face, voiceFor, tool, page, openTool, setHead, view, setView,
     element: scene.elements.find((e) => e.id === snap.elementId) ?? null, resolution: resolutionFor(app, face),
-    brandColors: kits?.find((k) => k.id === project.brandKitId)?.colors ?? [],
+    brandColors: kit?.colors ?? [],
     problems: useMemo(() => findProblems(project, avatarList, voiceFor, face, assets), [project.scenes, avatarList, assets, app.settings, app.credentialsFor]),
     setTiming: () => {
       if (!scene.script.trim()) { openTool('layers'); return; }

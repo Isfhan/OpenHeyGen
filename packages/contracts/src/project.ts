@@ -43,6 +43,13 @@ export interface Scene {
 }
 
 export interface CaptionSettings { enabled: boolean; styleId: string; y: number }
+/** title is bold text (weight 800), body is all other text, label is the captions. */
+export const FONT_ROLES = ['title', 'body', 'label'] as const;
+export type FontRole = (typeof FONT_ROLES)[number];
+/** A font file kept as an asset. name is what people see, usually the file name. */
+export interface FontChoice { assetId: string; name: string }
+/** A role that is missing uses the app's own font. */
+export type BrandFonts = Partial<Record<FontRole, FontChoice>>;
 export interface MusicTrack { assetId: string; name: string; volume: number }
 /** A reminder for the people making the video. It is never drawn, spoken or sent to an AI source. */
 export interface SceneNote { id: string; sceneId: string; text: string; createdAt: number; done: boolean }
@@ -68,12 +75,14 @@ export interface Project {
   aiLabel?: boolean;
   /** Missing in projects made before notes existed. */
   notes?: SceneNote[];
+  /** Fonts that travel with a project file. While the project uses a brand system that is in this browser, the system's fonts are used instead. */
+  fonts?: BrandFonts;
   /** Where it is kept in this browser. Neither is part of a project file. */
   folderId?: string | null; trashedAt?: number | null;
   brandKitId: string | null; createdAt: number; updatedAt: number;
 }
 
-export type AssetKind = 'image' | 'audio' | 'video';
+export type AssetKind = 'image' | 'audio' | 'video' | 'font';
 export interface Asset { id: string; kind: AssetKind; name: string; blob: Blob; durationSec?: number; width?: number; height?: number; createdAt: number;
   /** Whose voice a recording is. A recording cannot be used without it. */
   consent?: Consent;
@@ -83,5 +92,8 @@ export interface Asset { id: string; kind: AssetKind; name: string; blob: Blob; 
 /** Nobody's face or recorded voice can be used without one of these. */
 export interface Consent { basis: 'self' | 'permission' | 'synthetic'; attestedAt: number; note?: string }
 export interface Avatar { id: string; name: string; photoAssetId: string; consent: Consent; createdAt: number }
-export interface BrandKit { id: string; name: string; colors: string[]; logoAssetId: string | null; createdAt: number }
+export interface BrandKit { id: string; name: string; colors: string[]; logoAssetId: string | null; createdAt: number;
+  /** Missing in systems made before fonts existed. */
+  fonts?: BrandFonts;
+}
 export interface ExportedVideo { id: string; projectId: string; title: string; assetId: string; mimeType: string; durationSec: number; createdAt: number }

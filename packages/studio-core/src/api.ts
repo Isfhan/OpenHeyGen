@@ -59,6 +59,10 @@ export interface StudioCore {
   loadFrameImages(project: Project, store: StudioStore): Promise<{ images: Map<string, CanvasImageSource>; missing: string[] }>;
   /** Call before drawFrame, or text is measured with the wrong font. */
   loadFrameFonts(text: string): Promise<void>;
+  /** The same for the font files in project.fonts. */
+  loadBrandFonts(project: Pick<Project, 'fonts'>, store: Pick<StudioStore, 'assets'>): Promise<void>;
+  /** The project with the fonts of its brand system, when that system is in this browser. */
+  brandedProject(project: Project, store: Pick<StudioStore, 'brandKits'>): Promise<Project>;
   createPreview(canvas: HTMLCanvasElement, project: Project, store: StudioStore, onTime?: (sec: number, playing: boolean) => void): Promise<PreviewHandle>;
   renderProject(options: RenderOptions): Promise<RenderResult>;
   buildSrt(project: Project): string;

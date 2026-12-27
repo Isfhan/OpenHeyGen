@@ -1,4 +1,4 @@
-import type { Aspect, Project, Scene, VoiceChoice } from '@openheygen/contracts';
+import { FONT_ROLES, type Aspect, type BrandFonts, type BrandKit, type Project, type Scene, type VoiceChoice } from '@openheygen/contracts';
 import { createProject, createScene, takeResolution, type StudioStore } from '@openheygen/studio-core';
 import { go } from '../../router.ts';
 import type { Settings } from '../../settings.ts';
@@ -16,12 +16,15 @@ export function duplicateProject(project: Project): Project {
   const now = Date.now();
   return { ...structuredClone(project), id: crypto.randomUUID(), title: `Copy of ${project.title}`, createdAt: now, updatedAt: now };
 }
+const fontAssetIds = (fonts: BrandFonts | undefined) => FONT_ROLES.map((r) => fonts?.[r]?.assetId);
+/** Every file a brand system keeps: its logo and its fonts. */
+export function kitAssetIds(k: BrandKit): string[] { return [...new Set([k.logoAssetId, ...fontAssetIds(k.fonts)].filter((id): id is string => Boolean(id)))]; }
 export function projectAssetIds(p: Project): string[] {
   const ids = [p.music?.assetId, ...p.scenes.flatMap((s) => [
     s.audioAssetId, s.background.kind === 'image' ? s.background.assetId : null,
     ...s.elements.map((e) => (e.type === 'image' ? e.assetId : null)),
     ...(s.take?.segments.flatMap((t) => [t.audioAssetId, t.videoAssetId]) ?? []),
-  ])];
+  ]), ...fontAssetIds(p.fonts)];
   return [...new Set(ids.filter((id): id is string => Boolean(id)))];
 }
 /**
@@ -31,7 +34,7 @@ export function projectAssetIds(p: Project): string[] {
 export async function removeUnusedAssets(store: StudioStore, candidates: string[], projectId?: string): Promise<void> {
   const [projects, avatars, kits, videos] = await Promise.all([store.projects.list(), store.avatars.list(), store.brandKits.list(), store.exports.list()]);
   const made = projectId ? (await store.assets.list()).filter((a) => a.ownerId === projectId).map((a) => a.id) : [];
-  const used = new Set([...projects.flatMap(projectAssetIds), ...avatars.map((a) => a.photoAssetId), ...kits.map((k) => k.logoAssetId), ...videos.map((v) => v.assetId)]);
+  const used = new Set([...projects.flatMap(projectAssetIds), ...avatars.map((a) => a.photoAssetId), ...kits.flatMap(kitAssetIds), ...videos.map((v) => v.assetId)]);
   for (const id of new Set([...candidates, ...made])) if (!used.has(id)) await store.assets.remove(id);
 }
 /** Changes where projects are kept, or their name. Reads each one again first, so newer edits from the studio are not lost. */

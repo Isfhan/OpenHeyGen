@@ -1,7 +1,6 @@
 import type { StubList } from './types.ts';
 
 export const brand = {
-  'brand-fonts': { title: 'Brand fonts', will: 'Sets a font for titles, text and labels, and uses it in every video made with this system.', needs: 'A fonts field in the BrandKit type, font files stored as assets, and the frame painter in studio-core loading them before it draws.', runs: 'page', start: 'packages/studio-core/src/compose.ts' },
   'brand-assets': { title: 'Brand assets', will: 'Keeps pictures and clips with a brand system, so they are at hand in the studio.', needs: 'A list of asset ids in the BrandKit type, and the same list in the clean-up of unused files.', runs: 'page', start: 'packages/contracts/src/project.ts' },
   'brand-logos': { title: 'More than one logo', will: 'Keeps a light, a dark and a small version of the logo, and lets you pick the main one.', needs: 'A list of logos in the BrandKit type instead of the one logo it has today.', runs: 'page', start: 'packages/contracts/src/project.ts' },
   'brand-motion': { title: 'Brand motion', will: 'Saves openings, endings and moving titles that belong to a brand.', needs: 'Moving elements in the project format, and a painter for them in studio-core.', runs: 'page', start: 'packages/studio-core/src/compose.ts' },

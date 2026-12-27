@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
 import { openStore, type StudioStore } from '@openheygen/studio-core';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { fontName, kitFonts, withFont } from '../brand/kits.ts';
 import { readable, styles } from '../brand/styles.ts';
-import { deleteForEver, draftProject, duplicateProject, patchProjects } from '../common/projects.ts';
+import { deleteForEver, draftProject, duplicateProject, kitAssetIds, patchProjects, removeUnusedAssets } from '../common/projects.ts';
 import { byLetter, exportTerms, filterTerms, mergeTerms, newTerm, parseTerms, readTerms, TERM_LIMIT, type Term } from '../glossary/terms.ts';
 import { addFolder, childrenOf, folderOf, folderPath, FOLDER_LIMIT, moveFolder, readFolders, removeFolder, renameFolder, type Folder } from '../projects/folders.ts';
 import { exportProject, importProject } from '../projects/project-file.ts';
@@ -101,4 +102,46 @@ it('gives every brand style its own id, whole colours and a readable logo colour
   expect(new Set(styles.map((s) => s.id)).size).toBe(styles.length);
   for (const s of styles) { expect(s.colors.every((c) => /^#[0-9a-f]{6}$/.test(c))).toBe(true); expect(s.fits.length).toBeGreaterThan(0); }
   expect([readable('#ffffff'), readable('#101010'), readable('nonsense')]).toEqual(['#111111', '#ffffff', '#111111']);
+});
+
+describe('brand fonts', () => {
+  const addFont = (name: string, text = `FONT ${name}`) => store.addAsset({ kind: 'font', name, blob: new Blob([text], { type: 'font/woff2' }) });
+  it('go into a project file with the project, since the brand system stays in this browser', async () => {
+    const [title, label] = [await addFont('Display'), await addFont('Mono')];
+    await store.brandKits.put({ id: 'kit', name: 'Kit', colors: [], logoAssetId: null, createdAt: 1, fonts: { title: { assetId: title.id, name: 'Display' }, label: { assetId: label.id, name: 'Mono' } } });
+    const p = { ...draftProject({ title: 'Branded' }), brandKitId: 'kit' }; await store.projects.put(p);
+    const file = JSON.parse(await (await exportProject(store, p)).text());
+    expect(file.project).toMatchObject({ brandKitId: null, fonts: { title: { assetId: title.id, name: 'Display' }, label: { assetId: label.id, name: 'Mono' } } });
+    expect(file.assets.map((a: { id: string; kind: string }) => [a.id, a.kind]).sort()).toEqual([[title.id, 'font'], [label.id, 'font']].sort());
+
+    const { project } = await importProject(store, JSON.stringify(file)); const saved = (await store.projects.get(project.id))!;
+    // Opened again as new files, with the same bytes, and the project points at those.
+    expect(saved.fonts?.title?.assetId).not.toBe(title.id); expect(saved.fonts?.label?.name).toBe('Mono'); expect(saved.fonts?.body).toBeUndefined();
+    const copy = (await store.assets.get(saved.fonts!.title!.assetId))!; expect(copy.kind).toBe('font'); expect(await copy.blob.text()).toBe('FONT Display');
+  });
+  it('leave a font out of the file when its file is gone, and refuse a file whose font is missing or not a font', async () => {
+    const p = { ...draftProject({ title: 'Lost' }), fonts: { body: { assetId: 'gone', name: 'Gone' } } }; await store.projects.put(p);
+    const file = JSON.parse(await (await exportProject(store, p)).text()); expect(file.project.fonts).toBeUndefined();
+    const font = await addFont('Display'); const good = JSON.parse(await (await exportProject(store, { ...p, fonts: { body: { assetId: font.id, name: 'Display' } } })).text());
+    await expect(importProject(store, JSON.stringify({ ...good, assets: [] }))).rejects.toThrow('font is missing');
+    const page = structuredClone(good); page.assets[0].type = 'text/html';
+    await expect(importProject(store, JSON.stringify(page))).rejects.toThrow('damaged');
+    const old = structuredClone(good); delete old.project.fonts; const { project } = await importProject(store, JSON.stringify(old));
+    expect((await store.projects.get(project.id))!).not.toHaveProperty('fonts');
+  });
+  it('are kept while a brand system or a project uses them, and go with the last one', async () => {
+    const [kept, mine, loose] = [await addFont('Kept'), await addFont('Mine'), await addFont('Loose')];
+    const k = { id: 'kit', name: 'Kit', colors: [], logoAssetId: 'logo', createdAt: 1, fonts: { title: { assetId: kept.id, name: 'Kept' }, body: { assetId: kept.id, name: 'Kept' } } };
+    expect(kitAssetIds(k)).toEqual(['logo', kept.id]);
+    await store.brandKits.put(k); await store.projects.put({ ...draftProject({}), fonts: { label: { assetId: mine.id, name: 'Mine' } } });
+    await removeUnusedAssets(store, [kept.id, mine.id, loose.id]);
+    expect([await store.assets.get(kept.id), await store.assets.get(mine.id), await store.assets.get(loose.id)].map(Boolean)).toEqual([true, true, false]);
+    await store.brandKits.remove('kit'); await removeUnusedAssets(store, kitAssetIds(k)); expect(await store.assets.get(kept.id)).toBeUndefined();
+  });
+  it('change one role at a time, list each file once and take their name from the file', () => {
+    const a = { assetId: 'a', name: 'A' }; const fonts = withFont(withFont(undefined, 'title', a), 'body', a);
+    expect(fonts).toEqual({ title: a, body: a }); expect(withFont(fonts, 'title', null)).toEqual({ body: a });
+    expect(kitFonts({ ...fonts, label: { assetId: 'b', name: 'B' } })).toEqual([a, { assetId: 'b', name: 'B' }]); expect(kitFonts(undefined)).toEqual([]);
+    expect([fontName('Inter-Bold.woff2'), fontName('My Brand.TTF'), fontName('.otf')]).toEqual(['Inter-Bold', 'My Brand', 'Font']);
+  });
 });

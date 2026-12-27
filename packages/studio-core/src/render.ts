@@ -3,6 +3,7 @@ import { FRAME_SIZE, type Project, type TakeSegment } from '@openheygen/contract
 import type { FrameImages, PreviewHandle, RenderOptions, RenderResult, StudioStore } from './api.ts';
 import { assetKey, avatarKey, drawFrame, loadFrameFonts, projectText } from './compose.ts';
 import { cancellable, throwIfCancelled } from './errors.ts';
+import { brandedProject, loadBrandFonts } from './fonts.ts';
 import { isTakeCurrent } from './hash.ts';
 import { FrameVideo, loadImage } from './media.ts';
 import { sceneProblems } from './project.ts';
@@ -282,7 +283,8 @@ async function loadPlayer({ canvas, project: source, store, hooks, signal = NEVE
       if (!whole && hooks.strict) throw new Error(`${sceneName(i)} has files that are missing or damaged. Generate it again, then export.`);
       scenes.push(whole ? scene : { ...scene, take: null });
     }
-    const project = { ...source, scenes };
+    // The brand system's fonts are used here too, so the export matches the studio.
+    const project = { ...await brandedProject(source, store), scenes };
     const { images, missing } = await loadFrameImages(project, store);
     if (hooks.strict && missing.length) {
       const i = project.scenes.findIndex((s) => [...pictureAssets({ ...project, scenes: [s] })].some((id) => missing.includes(id)));
@@ -295,7 +297,7 @@ async function loadPlayer({ canvas, project: source, store, hooks, signal = NEVE
       music = track ? await track.blob.arrayBuffer().then((b) => audio.decodeAudioData(b)).catch(() => null) : null;
       if (!music && hooks.strict) throw new Error(`The music file ${project.music.name} is missing or damaged. Choose another track, then export.`);
     }
-    await loadFrameFonts(projectText(project));
+    await Promise.all([loadFrameFonts(projectText(project)), loadBrandFonts(project, store)]);
     throwIfCancelled(signal);
     return new Player(canvas, project, audio, output(audio), images, speech, videoBlobs, music, hooks);
   } catch (error) { void audio.close(); throw error; }

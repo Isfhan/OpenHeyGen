@@ -1,5 +1,5 @@
 /** Paints one frame. The canvas, thumbnails, preview and export all use drawFrame, so they always match. */
-import { FRAME_SIZE, type Aspect, type AvatarLayout, type CaptionSettings, type Project, type Scene, type SceneElement, type TextElement } from '@openheygen/contracts';
+import { FRAME_SIZE, type Aspect, type AvatarLayout, type CaptionSettings, type FontRole, type Project, type Scene, type SceneElement, type TextElement } from '@openheygen/contracts';
 import type { FrameImages } from './api.ts';
 import { buildCues, captionStyle, cueAt, sceneDuration, sceneWords, type Cue } from './captions.ts';
 import { graphemes, isRtl, needsSpace, tokenize } from './text.ts';
@@ -20,6 +20,13 @@ export async function loadFrameFonts(text = ''): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   const sample = `Aa${text}`;
   await Promise.all([400, 600, 800].map((w) => document.fonts.load(`${w} 40px ${FRAME_FONT_FAMILY}`, sample).catch(() => [])));
+}
+/** The name a brand font file is registered under. Asset ids are UUIDs, so the name is safe inside quotes. */
+export const brandFontFamily = (assetId: string): string => `ohg-font-${assetId}`;
+/** The fonts for one kind of text: the project's own font first when it has one, then the frame fonts for letters it does not have. */
+export function frameFont(project: Pick<Project, 'fonts'>, role: FontRole): string {
+  const choice = project.fonts?.[role];
+  return choice ? `'${brandFontFamily(choice.assetId)}', ${FRAME_FONT_FAMILY}` : FRAME_FONT_FAMILY;
 }
 export const projectText = (project: Project): string =>
   [...new Set(project.scenes.flatMap((s) => [s.script, ...(s.take?.words ?? []).map((w) => w.text), ...s.elements.map((e) => (e.type === 'text' ? e.text : ''))]).join(''))].join('');
@@ -107,8 +114,8 @@ export function fitText(text: string, box: Size, size: number, measureAt: (size:
 // Painting
 
 type Ctx = CanvasRenderingContext2D;
-const font = (weight: number, size: number) => `${weight} ${size}px ${FRAME_FONT_FAMILY}`;
-const measurer = (ctx: Ctx, weight: number) => (size: number): Measure => { ctx.font = font(weight, size); return (t) => ctx.measureText(t).width; };
+const font = (weight: number, size: number, family = FRAME_FONT_FAMILY) => `${weight} ${size}px ${family}`;
+const measurer = (ctx: Ctx, weight: number, family?: string) => (size: number): Measure => { ctx.font = font(weight, size, family); return (t) => ctx.measureText(t).width; };
 
 export function mediaSize(source: CanvasImageSource): Size {
   const s = source as { videoWidth?: number; videoHeight?: number; naturalWidth?: number; naturalHeight?: number; displayWidth?: number; displayHeight?: number; width?: unknown; height?: unknown };
@@ -150,8 +157,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, project: Project, scene
       ctx.restore();
     }
     const fraction = clamp(timeSec / sceneDuration(scene), 0, 1);
-    for (const e of scene.elements) if (isVisible(e, fraction)) { ctx.save(); drawElement(ctx, e, frame, images); ctx.restore(); }
-    if (project.captions.enabled) drawCaption(ctx, scene, project.aspect, project.captions, timeSec);
+    for (const e of scene.elements) if (isVisible(e, fraction)) { ctx.save(); drawElement(ctx, e, frame, images, project); ctx.restore(); }
+    if (project.captions.enabled) drawCaption(ctx, scene, project.aspect, project.captions, timeSec, frameFont(project, 'label'));
     if (project.aiLabel !== false) drawAiLabel(ctx, frame);
   }
   ctx.restore();
@@ -175,10 +182,11 @@ function drawBackground(ctx: Ctx, { background: bg }: Scene, frame: Size, images
   if (image) drawCrop(ctx, image.source, coverCrop(image.size, frame), { x: 0, y: 0, ...frame });
 }
 
-function drawElement(ctx: Ctx, e: SceneElement, frame: Size, images: FrameImages): void {
+function drawElement(ctx: Ctx, e: SceneElement, frame: Size, images: FrameImages, project: Pick<Project, 'fonts'>): void {
   const box = { x: e.x * frame.width, y: e.y * frame.height, width: e.w * frame.width, height: e.h * frame.height };
   if (box.width <= 0 || box.height <= 0) return;
-  if (e.type === 'text') { drawText(ctx, e, box); return; }
+  // Bold text is a title, like the Title preset and the name on a name card. Everything else is body text.
+  if (e.type === 'text') { drawText(ctx, e, box, frameFont(project, e.weight === 800 ? 'title' : 'body')); return; }
   if (e.type === 'image') {
     const image = ready(images, assetKey(e.assetId));
     if (image) { const to = containRect(image.size, box); ctx.drawImage(image.source, to.x, to.y, to.width, to.height); }
@@ -194,13 +202,13 @@ function drawElement(ctx: Ctx, e: SceneElement, frame: Size, images: FrameImages
 }
 
 /** size is in pixels of the full-size frame. Text starts at the top of its box, or sits in the middle when it has a background. */
-function drawText(ctx: Ctx, e: TextElement, box: Rect): void {
+function drawText(ctx: Ctx, e: TextElement, box: Rect, family: string): void {
   const pad = e.background ? Math.min(e.size * 0.35, box.width / 6, box.height / 6) : 0;
   if (e.background) { ctx.fillStyle = e.background; roundRect(ctx, box, Math.min(12, e.size * 0.3)); ctx.fill(); }
   if (!e.text.trim()) return;
   const inner = { width: box.width - pad * 2, height: box.height - pad * 2 };
-  const { size, lines } = fitText(e.text, inner, e.size, measurer(ctx, e.weight));
-  ctx.font = font(e.weight, size); ctx.fillStyle = e.color; ctx.textBaseline = 'middle'; ctx.textAlign = e.align;
+  const { size, lines } = fitText(e.text, inner, e.size, measurer(ctx, e.weight, family));
+  ctx.font = font(e.weight, size, family); ctx.fillStyle = e.color; ctx.textBaseline = 'middle'; ctx.textAlign = e.align;
   ctx.direction = isRtl(e.text) ? 'rtl' : 'ltr';
   const x = box.x + pad + (e.align === 'left' ? 0 : e.align === 'center' ? inner.width / 2 : inner.width);
   const lineHeight = size * LINE_HEIGHT;
@@ -222,21 +230,21 @@ function cuesFor(scene: Scene, maxChars: number): Cue[] {
 const CAPTION_CHARS: Record<Aspect, number> = { '16:9': 56, '9:16': 30, '1:1': 40 };
 
 /** captions.y is the middle of the caption as a fraction of the height. The caption always stays inside the frame. */
-function drawCaption(ctx: Ctx, scene: Scene, aspect: Aspect, settings: CaptionSettings, time: number): void {
+function drawCaption(ctx: Ctx, scene: Scene, aspect: Aspect, settings: CaptionSettings, time: number, family: string): void {
   const cue = cueAt(cuesFor(scene, CAPTION_CHARS[aspect]), time);
   if (!cue) return;
   const frame = FRAME_SIZE[aspect]; const style = captionStyle(settings.styleId);
   const words = cue.words.map((w) => (style.uppercase ? w.text.toLocaleUpperCase() : w.text));
   const maxWidth = frame.width * 0.84;
   let size = Math.min(frame.width, frame.height) * 0.06;
-  let lines = captionLines(words, maxWidth, measurer(ctx, style.weight)(size));
-  while ((lines.length > 2 || lines.some((l) => l.width > maxWidth)) && size > 14) { size *= 0.93; lines = captionLines(words, maxWidth, measurer(ctx, style.weight)(size)); }
+  let lines = captionLines(words, maxWidth, measurer(ctx, style.weight, family)(size));
+  while ((lines.length > 2 || lines.some((l) => l.width > maxWidth)) && size > 14) { size *= 0.93; lines = captionLines(words, maxWidth, measurer(ctx, style.weight, family)(size)); }
 
   const lineHeight = size * 1.28; const pad = size * 0.42;
   const height = lines.length * lineHeight; const width = Math.max(...lines.map((l) => l.width));
   const top = clamp(settings.y * frame.height - height / 2, pad + 8, frame.height - height - pad - 8);
   ctx.save();
-  ctx.font = font(style.weight, size); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
+  ctx.font = font(style.weight, size, family); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
   if (style.background) {
     ctx.fillStyle = style.background;
     roundRect(ctx, { x: (frame.width - width) / 2 - pad * 1.4, y: top - pad * 0.6, width: width + pad * 2.8, height: height + pad * 1.2 }, size * 0.35);

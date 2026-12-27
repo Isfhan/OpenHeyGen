@@ -1,5 +1,5 @@
 import { FRAME_SIZE, type Project } from '@openheygen/contracts';
-import { avatarKey, drawFrame, estimateSpeechSeconds, loadFrameFonts, loadFrameImages } from '@openheygen/studio-core';
+import { avatarKey, brandedProject, drawFrame, estimateSpeechSeconds, loadBrandFonts, loadFrameFonts, loadFrameImages } from '@openheygen/studio-core';
 import { useEffect, useRef } from 'react';
 import { useApp } from '../../services.tsx';
 
@@ -11,11 +11,12 @@ export function SceneThumb({ project, scene = 0, placeholder, cropped }: { proje
   useEffect(() => {
     let live = true; const shown = project.scenes[scene];
     if (!shown) return;
-    const single = { ...project, scenes: [shown], ...(cropped ? { aiLabel: false } : {}) };
+    const one = { ...project, scenes: [shown], ...(cropped ? { aiLabel: false } : {}) };
     // Part-way in, so text that appears after the start is there too.
     const time = (shown.take?.durationSec ?? Math.max(2, estimateSpeechSeconds(shown.script, shown.voice?.speed))) * 0.5;
     const text = [shown.script, ...shown.elements.map((e) => (e.type === 'text' ? e.text : ''))].join('');
-    void Promise.all([loadFrameImages(single, store), loadFrameFonts(text), placeholder ? examplePerson() : null]).then(([{ images }, , example]) => {
+    const branded = brandedProject(one, store).then(async (p) => { await loadBrandFonts(p, store); return p; });
+    void Promise.all([loadFrameImages(one, store), loadFrameFonts(text), placeholder ? examplePerson() : null, branded]).then(([{ images }, , example, single]) => {
       const ctx = ref.current?.getContext('2d');
       if (!live || !ctx) return;
       if (example && !images.has(avatarKey(0))) images.set(avatarKey(0), example);

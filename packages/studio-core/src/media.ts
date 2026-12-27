@@ -1,4 +1,5 @@
 /** Loading pictures and videos from blobs. Every object URL made here is released here. */
+import type { AssetKind } from '@openheygen/contracts';
 
 function waitFor(target: EventTarget, done: string, failed: string, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -21,8 +22,8 @@ export async function loadImage(blob: Blob): Promise<HTMLImageElement> {
 
 export interface MediaInfo { durationSec?: number; width?: number; height?: number }
 /** Size and length for a new asset. Returns nothing rather than a guess when the browser cannot tell. */
-export async function probeMedia(kind: 'image' | 'audio' | 'video', blob: Blob): Promise<MediaInfo> {
-  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return {};
+export async function probeMedia(kind: AssetKind, blob: Blob): Promise<MediaInfo> {
+  if (kind === 'font' || typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return {};
   if (kind === 'image') {
     const img = await loadImage(blob).catch(() => null);
     return img?.naturalWidth ? { width: img.naturalWidth, height: img.naturalHeight } : {};

@@ -157,14 +157,6 @@ Shows how often a shared video was watched, and where people stopped.
 
 ## Brand, templates and translation
 
-### Brand fonts
-
-Sets a font for titles, text and labels, and uses it in every video made with this system.
-
-- Needs: A fonts field in the BrandKit type, font files stored as assets, and the frame painter in studio-core loading them before it draws.
-- Can run in the browser
-- Start in [packages/studio-core/src/compose.ts](../packages/studio-core/src/compose.ts), id `brand-fonts`
-
 ### Brand assets
 
 Keeps pictures and clips with a brand system, so they are at hand in the studio.

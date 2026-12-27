@@ -7,7 +7,7 @@ Everything is in the browser, in a database called IndexedDB. Each web address h
 | Data | Where | Notes |
 |---|---|---|
 | Projects, templates in use, brand kits | IndexedDB | Saved as you type |
-| Photos, recordings, music, generated voices and scenes, exports | IndexedDB | A generated file remembers its project |
+| Photos, recordings, music, font files, generated voices and scenes, exports | IndexedDB | A generated file remembers its project |
 | Consent answers | With the photo or recording they are about | Never included in a project file |
 | Paid work not collected yet | IndexedDB | A job number and the source. No script, photo or key |
 | Keys and tokens | This tab, or this device if you ask | Readable by other pages on the same address |
