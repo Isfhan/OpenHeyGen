@@ -20,7 +20,7 @@ Paths start at `apps/web/src`.
 | Studio, left | Script of every scene with its avatar and voice. Add a scene or a recording below | `editor/script-panel.tsx` |
 | Studio, centre | Canvas: click, drag, resize, double-click text. Zoom below it | `editor/stage.tsx` |
 | Studio, right | Icon rail and one open panel: avatar, brand, AI tools, media, elements, music, captions, screen recorder, templates, layers, interactivity | `editor/panels` |
-| Studio, bottom | Play, time, volume, scene pictures, add. It folds away | `editor/strip.tsx` |
+| Studio, bottom | Play, time, speed, volume, scene pictures, add. It folds away | `editor/strip.tsx` |
 | Generate | Scenes and their state, sources and what they receive, price, then export and the AI label | `editor/generate-modal.tsx` |
 
 Below 1,024 pixels the studio shows one section at a time: Script, Canvas or Tools.
